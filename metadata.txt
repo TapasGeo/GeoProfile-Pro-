@@ -1,0 +1,13 @@
+[general]
+name=GeoProfile Pro
+qgisMinimumVersion=3.0
+qgisMaximumVersion=3.99
+description=Turn any DEM into a beautiful terrain profile in seconds - Profiles, 3D Block Diagram, Statistics & Advanced Analysis
+about=Draw section lines in one click! Get stunning Superimposed, Projected & Composite profiles, full Statistics, Knickpoints, Symmetry, Hydraulic Grade, Roughness & a beautiful 3D Block Diagram - Made with love for Geography students, teachers & researchers.
+version=0.1
+author=Tapas Das Presidency University Kolkata
+email=dastapasru1995@gmail.com
+homepage=https://qgis.org
+tracker=https://github.com/qgis/QGIS/issues
+repository=https://github.com/qgis/QGIS
+icon=icon.png
