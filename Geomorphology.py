@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 # GeoProfile Pro - FINAL - Logo + Scrollable Dock + Statistics in Separate Window
+# Qt6 Compatible - Version 0.3
 import os
 from qgis.PyQt.QtWidgets import (QAction, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
                                  QComboBox, QMessageBox, QSpinBox, QDoubleSpinBox,
@@ -7,7 +8,7 @@ from qgis.PyQt.QtWidgets import (QAction, QVBoxLayout, QHBoxLayout, QPushButton,
                                  QFileDialog, QTextEdit, QScrollArea)
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QIcon
-from qgis.core import QgsProject, QgsMapLayerType, QgsVectorLayer, QgsFeature, QgsGeometry, QgsPointXY, QgsWkbTypes
+from qgis.core import QgsProject, QgsMapLayerType, QgsVectorLayer, QgsFeature, QgsGeometry, QgsPointXY, QgsWkbTypes, QgsMessageLog, Qgis
 from qgis.gui import QgsMapTool, QgsRubberBand
 import matplotlib.pyplot as plt
 import numpy as np
@@ -19,29 +20,29 @@ class EasyDrawTool(QgsMapTool):
         self.on_add = on_add
         self.on_finish = on_finish
         self.on_cancel = on_cancel
-        self.rubber = QgsRubberBand(canvas, QgsWkbTypes.LineGeometry)
+        self.rubber = QgsRubberBand(canvas, QgsWkbTypes.GeometryType.LineGeometry)
         self.rubber.setColor(QColor(255, 0, 0))
         self.rubber.setWidth(3)
         self.points = []
     def canvasPressEvent(self, e):
-        if e.button() == 1:
+        if e.button() == Qt.MouseButton.LeftButton:
             pt = self.toMapCoordinates(e.pos())
             self.points.append(pt)
             self.rubber.addPoint(pt)
             self.on_add(pt)
-        elif e.button() == 2:
+        elif e.button() == Qt.MouseButton.RightButton:
             self.on_finish()
     def canvasDoubleClickEvent(self, e):
         self.on_finish()
     def canvasMoveEvent(self, e):
         if len(self.points) > 0:
             pt = self.toMapCoordinates(e.pos())
-            self.rubber.reset(QgsWkbTypes.LineGeometry)
+            self.rubber.reset(QgsWkbTypes.GeometryType.LineGeometry)
             for p in self.points:
                 self.rubber.addPoint(p)
             self.rubber.addPoint(pt)
     def keyPressEvent(self, e):
-        if e.key() == Qt.Key_Escape:
+        if e.key() == Qt.Key.Key_Escape:
             self.on_cancel()
     def deactivate(self):
         self.rubber.reset()
@@ -77,8 +78,8 @@ class Geomorphology:
         if self.stats_window:
             try:
                 self.stats_window.close()
-            except:
-                pass
+            except Exception as e:
+                QgsMessageLog.logMessage(f"Error closing stats window: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
         self.iface.removePluginMenu("GeoProfile Pro", self.action)
         self.iface.removeToolBarIcon(self.action)
 
@@ -95,7 +96,8 @@ class Geomorphology:
         try:
             v, ok = dem.dataProvider().sample(pt, 1)
             return float(v) if ok and v is not None else 0.0
-        except:
+        except Exception as e:
+            QgsMessageLog.logMessage(f"Error sampling DEM: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
             return 0.0
 
     def build_profile(self, dem, points, samp):
@@ -136,7 +138,8 @@ class Geomorphology:
                 if ww < 5:
                     ww = 5
                 return list(savgol_filter(h, ww, 2))
-            except:
+            except Exception as e:
+                QgsMessageLog.logMessage(f"Savitzky-Golay failed, using Moving Avg: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
                 return self.smooth(h, "Moving Avg", window)
         if method == "Exponential":
             a = 0.3
@@ -149,7 +152,8 @@ class Geomorphology:
                 from scipy.interpolate import make_interp_spline
                 x = np.arange(len(h))
                 return list(make_interp_spline(x, h, k=3)(x))
-            except:
+            except Exception as e:
+                QgsMessageLog.logMessage(f"Spline failed, using Gaussian: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
                 return self.smooth(h, "Gaussian", window)
         return list(h)
 
@@ -172,8 +176,8 @@ class Geomorphology:
             QMessageBox.warning(None, "Error", "Need at least 2 points!")
             try:
                 self.iface.mapCanvas().unsetMapTool(self.draw_tool)
-            except:
-                pass
+            except Exception as e:
+                QgsMessageLog.logMessage(f"Error unsetting map tool: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
             return
         idx = len(self.lines)
         sid = self.section_ids[idx] if idx < len(self.section_ids) else f"{chr(65 + idx)}-{chr(65 + idx)}'"
@@ -201,13 +205,13 @@ class Geomorphology:
         self.list_widget.clear()
         for line in self.lines:
             it = QListWidgetItem(f"Section {line['id']} - {len(line['points'])} pts")
-            it.setCheckState(Qt.Checked if line['visible'] else Qt.Unchecked)
+            it.setCheckState(Qt.CheckState.Checked if line['visible'] else Qt.CheckState.Unchecked)
             self.list_widget.addItem(it)
 
     def on_list_change(self, item):
         idx = self.list_widget.row(item)
         if idx < len(self.lines):
-            self.lines[idx]['visible'] = (item.checkState() == Qt.Checked)
+            self.lines[idx]['visible'] = (item.checkState() == Qt.CheckState.Checked)
             self.show_result_window()
 
     def show_result_window(self):
@@ -220,8 +224,8 @@ class Geomorphology:
         if self.fig_window:
             try:
                 plt.close(self.fig_window)
-            except:
-                pass
+            except Exception as e:
+                QgsMessageLog.logMessage(f"Error closing figure: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
         samp = self.samp_spin.value()
         sm = self.smooth_combo.currentText()
         sw = self.smooth_spin.value()
@@ -389,15 +393,15 @@ Total Ascent {ascent:.0f} m vs Descent {descent:.0f} m shows overall {'Uplift / 
         if self.stats_window:
             try:
                 self.stats_window.close()
-            except:
-                pass
+            except Exception as e:
+                QgsMessageLog.logMessage(f"Error closing stats window: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
         self.stats_window = QWidget()
         self.stats_window.setWindowTitle("Statistics & Interpretation - New Window")
         self.stats_window.resize(520, 620)
         layout = QVBoxLayout()
         title = QLabel("STATISTICS & INTERPRETATION")
         title.setStyleSheet("font-weight: bold; font-size: 15px; background: #0066ff; color: white; padding: 10px;")
-        title.setAlignment(Qt.AlignCenter)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
         box = QTextEdit()
         box.setReadOnly(True)
@@ -775,10 +779,10 @@ Total Ascent {ascent:.0f} m vs Descent {descent:.0f} m shows overall {'Uplift / 
         scroll = QScrollArea()
         scroll.setWidget(w)
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.dock.setWidget(scroll)
-        self.iface.addDockWidget(Qt.RightDockWidgetArea, self.dock)
+        self.iface.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
 
     def on_bg_change(self, txt):
         m = {"White": "white", "Black": "#1a1a1a", "Light Grey": "#eeeeee"}
@@ -814,5 +818,5 @@ Total Ascent {ascent:.0f} m vs Descent {descent:.0f} m shows overall {'Uplift / 
         if self.stats_window:
             try:
                 self.stats_window.close()
-            except:
-                pass
+            except Exception as e:
+                QgsMessageLog.logMessage(f"Error closing stats window: {e}", "GeoProfile Pro", Qgis.MessageLevel.Warning)
